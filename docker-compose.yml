@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  triton:
+    image: nvcr.io/nvidia/tritonserver:23.10-py3
+    runtime: nvidia
+    ports:
+      - "8001:8001" # HTTP
+      - "8002:8002" # gRPC
+    volumes:
+      - ./models:/models
+    command: tritonserver --model-repository=/models --http-port=8001 --grpc-port=8002 --metrics-port=8003
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/v2/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  api:
+    build: ./api
+    ports:
+      - "8000:8000"
+    runtime: nvidia
+    depends_on:
+      triton:
+        condition: service_healthy
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - TRITON_URL=triton:8001
+      - MODEL_NAME=yolov8_onnx
+    volumes:
+      - ./output:/app/output
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
